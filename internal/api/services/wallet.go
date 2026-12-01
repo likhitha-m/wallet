@@ -67,7 +67,10 @@ func (s *Wallet) Deposit(ctx context.Context, key string, id int64, req types.De
 			return a, ErrBalanceLimit
 		}
 		a.Balance += req.Amount
-		return a, tx.UpdateBalance(ctx, a)
+		if err := tx.UpdateBalance(ctx, a); err != nil {
+			return a, err
+		}
+		return a, tx.RecordDeposit(ctx, id, req.Amount)
 	})
 }
 
@@ -107,6 +110,9 @@ func (s *Wallet) Transfer(ctx context.Context, key string, req types.TransferReq
 			return result, err
 		}
 		if err := tx.UpdateBalance(ctx, to); err != nil {
+			return result, err
+		}
+		if err := tx.RecordTransfer(ctx, from.ID, to.ID, req.Amount); err != nil {
 			return result, err
 		}
 		return types.TransferResponse{From: from, To: to}, nil

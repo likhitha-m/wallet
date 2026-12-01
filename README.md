@@ -38,14 +38,22 @@ Invalid input returns `400`, missing accounts return `404`, and insufficient fun
 
 All three POST endpoints accept an optional `Idempotency-Key` of up to 128 bytes. A matching retry returns the original response. Reusing a key for a different endpoint or different inputs returns `409`. Keys are shared across the write endpoints and persist with the database. The service stores both successful outcomes and business refusals such as insufficient funds. Validation failures and server errors leave the key available for retry.
 
+## Audit and reconcile
+
+Run `go run . ledger` to export the ledger in entry order, with one JSON object per line. Each successful deposit records one credit, and each successful transfer records a debit and a credit in one entry. Account creation starts at zero. Replays and refused requests add no entries.
+
+Run `go run . reconcile` to recompute each account balance from the ledger and compare it with the stored balance. The command prints a JSON report and exits with a nonzero status if it finds a discrepancy. Use the same `WALLET_DB` path as the server for either command.
+
+The upgrade records each existing nonzero balance as a one-time opening entry. The ledger starts at those balances because earlier transactions were never recorded.
+
 ## Test
 
-Run `go test -race ./...`. The integration tests exercise successful and refused transfers, competing transfers against the same balance, and idempotent retries before and after reopening SQLite.
+Run `go test -race ./...`. The integration tests cover successful, refused, and concurrent transfers, idempotency and persistence, and the ledger’s immutability, rollback, migration, and reconciliation.
 
 ## How it works
 
-Routes and handlers live under `internal/api`. The service enforces balance rules, and the repository applies changes in an SQLite transaction. The transaction acquires the writer lock before it reads balances. Each transfer commits both balance updates and its idempotency result together.
+Routes and handlers live under `internal/api`. The service enforces balance rules, and the repository applies changes in an SQLite transaction. The transaction acquires the writer lock before it reads balances. Each transfer commits both balance updates, its ledger entry, and its idempotency result together.
 
 ## One thing I’d change
 
-I’d add an append-only ledger so each balance change could be audited and balances could be reconciled against the transaction history.
+I’d give audit exports their own read-only snapshot so exporting a large ledger doesn’t hold the wallet’s writer lock.

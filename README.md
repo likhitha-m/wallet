@@ -1,1 +1,51 @@
-# wallet
+# Wallet service
+
+A Go HTTP API for accounts that hold integer balances in paise. SQLite stores balances and idempotency records across restarts.
+
+## Run
+
+With Go 1.24 or newer, run `go run .` from the repository root. The server listens on `127.0.0.1:8080` and creates `wallet.db` on startup. Set `WALLET_ADDR` or `WALLET_DB` to override those defaults.
+
+## Try it
+
+These examples use a fresh database, where the first two accounts will have IDs 1 and 2.
+
+```sh
+curl -sS -X POST http://127.0.0.1:8080/accounts
+curl -sS -X POST http://127.0.0.1:8080/accounts
+
+curl -sS http://127.0.0.1:8080/accounts/1/deposits \
+  -H 'Content-Type: application/json' \
+  -d '{"amount_paise":500}'
+
+curl -sS http://127.0.0.1:8080/transfers \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: transfer-1' \
+  -d '{"from_account_id":1,"to_account_id":2,"amount_paise":125}'
+
+curl -sS http://127.0.0.1:8080/accounts/1/balance
+# {"id":1,"balance_paise":375}
+```
+
+| Method and path | Result |
+| --- | --- |
+| `POST /accounts` | `201` with the new account and zero balance. Send an empty body. |
+| `POST /accounts/{id}/deposits` | `200` with the updated account. |
+| `POST /transfers` | `200` with the updated accounts under `from` and `to`. |
+| `GET /accounts/{id}/balance` | `200` with the account and its current balance. |
+
+Invalid input returns `400`, missing accounts return `404`, and insufficient funds or balance overflow returns `409`. A refused transfer leaves both balances unchanged. Amounts must be positive integers, and a transfer requires distinct accounts.
+
+All three POST endpoints accept an optional `Idempotency-Key` of up to 128 bytes. A matching retry returns the original response. Reusing a key for a different endpoint or different inputs returns `409`. Keys are shared across the write endpoints and persist with the database. The service stores both successful outcomes and business refusals such as insufficient funds. Validation failures and server errors leave the key available for retry.
+
+## Test
+
+Run `go test -race ./...`. The integration tests exercise successful and refused transfers, competing transfers against the same balance, and idempotent retries before and after reopening SQLite.
+
+## How it works
+
+Routes and handlers live under `internal/api`. The service enforces balance rules, and the repository applies changes in an SQLite transaction. The transaction acquires the writer lock before it reads balances. Each transfer commits both balance updates and its idempotency result together.
+
+## One thing I’d change
+
+I’d add an append-only ledger so each balance change could be audited and balances could be reconciled against the transaction history.

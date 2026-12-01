@@ -4,7 +4,11 @@ A Go HTTP API for accounts that hold integer balances in paise. SQLite stores ba
 
 ## Run
 
-With Go 1.24 or newer, run `go run .` from the repository root. The server listens on `127.0.0.1:8080` and creates `wallet.db` on startup. Set `WALLET_ADDR` or `WALLET_DB` to override those defaults.
+1. Open a terminal in the `wallet` project folder. Run `go version` to check that you have Go 1.24 or newer.
+2. Start the service with `go run .`.
+3. Leave that terminal running. Open a second terminal to try the commands below. The API is at `http://127.0.0.1:8080`, and the service saves data in `wallet.db` in the project folder.
+
+`WALLET_ADDR` and `WALLET_DB` are optional settings. For example, `WALLET_ADDR=127.0.0.1:8081 go run .` uses port 8081, and `WALLET_DB=demo.db go run .` stores data in `demo.db`. For a normal run, use step 2 as written.
 
 ## Try it
 
@@ -53,7 +57,3 @@ Run `go test -race ./...`. The integration tests cover successful, refused, and 
 ## How it works
 
 Routes and handlers live under `internal/api`. The service enforces balance rules, and the repository applies changes in an SQLite transaction. The transaction acquires the writer lock before it reads balances. Each transfer commits both balance updates, its ledger entry, and its idempotency result together.
-
-## One thing I’d change
-
-I’d give audit exports their own read-only snapshot so exporting a large ledger doesn’t hold the wallet’s writer lock.
